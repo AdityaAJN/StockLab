@@ -1,0 +1,17 @@
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: stocklab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: stocklab
+      POSTGRES_USER: stocklab_user
+      POSTGRES_PASSWORD: stocklab_local_password
+    ports:
+      - "55432:5432"
+    volumes:
+      - stocklab_data:/var/lib/postgresql/data
+
+volumes:
+  stocklab_data:
