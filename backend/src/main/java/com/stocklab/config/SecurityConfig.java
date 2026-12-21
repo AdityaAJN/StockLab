@@ -31,6 +31,10 @@ public class SecurityConfig {
 
                 .requestMatchers("/api/strategies/**").permitAll()
 
+                .requestMatchers(
+    "/api/market-data/**"
+).permitAll()
+
                 .anyRequest().authenticated()
             );
 
