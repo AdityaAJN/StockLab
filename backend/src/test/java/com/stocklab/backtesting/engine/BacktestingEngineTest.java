@@ -37,6 +37,14 @@ class BacktestingEngineTest {
         assertEquals(BigDecimal.ZERO, result.getGrossLoss());
         assertEquals(new BigDecimal("0.00"), result.getMaximumDrawdown());
         assertEquals(2, result.getEquityCurve().size());
+
+        // Day 6 advanced analytics
+        assertEquals(new BigDecimal("0.20"), result.getReturnPercentage());
+        assertEquals(new BigDecimal("200"), result.getBestTradeProfit());
+        assertEquals(BigDecimal.ZERO, result.getWorstTradeLoss());
+        assertEquals(1, result.getMaximumConsecutiveWins());
+        assertEquals(0, result.getMaximumConsecutiveLosses());
+        assertEquals(new BigDecimal("0.03"), result.getAverageHoldingPeriodHours());
     }
 
     @Test

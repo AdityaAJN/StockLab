@@ -8,6 +8,7 @@ import com.stocklab.backtesting.model.Trade;
 import com.stocklab.backtest.analytics.*;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -281,6 +282,87 @@ public class BacktestingEngine {
         result.setMaximumDrawdown(report.maximumDrawdown());
 
         result.setEquityCurve(equityCurve);
+
+        // Return percentage
+        BigDecimal returnPercentage = initialCapital.compareTo(BigDecimal.ZERO) > 0
+                ? report.netProfit()
+                    .multiply(new BigDecimal("100"))
+                    .divide(initialCapital, 2, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+
+        result.setReturnPercentage(returnPercentage);
+
+        // Best and worst trades
+        BigDecimal bestTrade = BigDecimal.ZERO;
+        BigDecimal worstTrade = BigDecimal.ZERO;
+
+        // Consecutive winning and losing trades
+        int currentWins = 0;
+        int currentLosses = 0;
+        int maximumWins = 0;
+        int maximumLosses = 0;
+
+        // Average holding period
+        long totalHoldingSeconds = 0;
+        int tradesWithHoldingPeriod = 0;
+
+        for (Trade trade : result.getTrades()) {
+
+            BigDecimal pnl = trade.getProfitLoss();
+
+            if (pnl.compareTo(bestTrade) > 0) {
+                bestTrade = pnl;
+            }
+
+            if (pnl.compareTo(worstTrade) < 0) {
+                worstTrade = pnl;
+            }
+
+            if (pnl.compareTo(BigDecimal.ZERO) > 0) {
+                currentWins++;
+                currentLosses = 0;
+                maximumWins = Math.max(maximumWins, currentWins);
+
+            } else if (pnl.compareTo(BigDecimal.ZERO) < 0) {
+                currentLosses++;
+                currentWins = 0;
+                maximumLosses = Math.max(maximumLosses, currentLosses);
+
+            } else {
+                currentWins = 0;
+                currentLosses = 0;
+            }
+
+            if (trade.getEntryTime() != null && trade.getExitTime() != null) {
+                long seconds = Duration.between(
+                        trade.getEntryTime(),
+                        trade.getExitTime()
+                ).getSeconds();
+
+                if (seconds >= 0) {
+                    totalHoldingSeconds += seconds;
+                    tradesWithHoldingPeriod++;
+                }
+            }
+        }
+
+        result.setBestTradeProfit(bestTrade);
+        result.setWorstTradeLoss(worstTrade);
+        result.setMaximumConsecutiveWins(maximumWins);
+        result.setMaximumConsecutiveLosses(maximumLosses);
+
+        BigDecimal averageHoldingHours = BigDecimal.ZERO;
+
+        if (tradesWithHoldingPeriod > 0) {
+            averageHoldingHours = BigDecimal.valueOf(totalHoldingSeconds)
+                    .divide(
+                            BigDecimal.valueOf(tradesWithHoldingPeriod * 3600L),
+                            2,
+                            java.math.RoundingMode.HALF_UP
+                    );
+        }
+
+        result.setAverageHoldingPeriodHours(averageHoldingHours);
     }
 }
 

@@ -25,3 +25,37 @@ dist/
 
 # Local configuration
 application-local.properties
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Node dependencies and build outputs
+node_modules/
+dist/
+
+# Maven build output
+backend/target/
+
+# Local datasets and credentials
+*.pem
+*.key
+
+# StockLab local environment
+.env
+.env.*
+!.env.example
+
+# Build outputs
+backend/target/
+frontend/dist/
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Local IDE and OS files
+.DS_Store
+.idea/
+.vscode/
+backend/tcs-historical.json
