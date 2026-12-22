@@ -13,6 +13,9 @@ import java.util.List;
 
 public class BacktestingEngine {
 
+    private static final BigDecimal DEFAULT_INITIAL_CAPITAL =
+            new BigDecimal("100000");
+
     private final BacktestAnalyticsService analyticsService =
             new BacktestAnalyticsService();
 
@@ -22,27 +25,29 @@ public class BacktestingEngine {
             TradingStrategy strategy,
             int quantity) {
 
-        if (symbol == null || symbol.isBlank()) {
-            throw new IllegalArgumentException("Symbol is required");
-        }
+        return runBacktest(
+                symbol, candles, strategy, quantity,
+                DEFAULT_INITIAL_CAPITAL
+        );
+    }
 
-        if (candles == null || candles.isEmpty()) {
-            throw new IllegalArgumentException("Candle data is required");
-        }
+    public BacktestResult runBacktest(
+            String symbol,
+            List<Candle> candles,
+            TradingStrategy strategy,
+            int quantity,
+            BigDecimal initialCapital) {
 
-        if (strategy == null) {
-            throw new IllegalArgumentException("Strategy is required");
-        }
-
-        if (quantity <= 0) {
-            throw new IllegalArgumentException("Quantity must be positive");
-        }
+        validateInputs(symbol, candles, strategy, quantity, initialCapital);
+        validateCandles(candles);
 
         BacktestResult result = new BacktestResult();
         result.setSymbol(symbol);
 
         BigDecimal entryPrice = null;
         java.time.LocalDateTime entryTime = null;
+
+        BigDecimal availableCapital = initialCapital;
 
         for (int i = 0; i < candles.size(); i++) {
 
@@ -51,43 +56,141 @@ public class BacktestingEngine {
             SignalType signal = strategy.generateSignal(candles, i);
 
             if (signal == null) {
-                throw new IllegalStateException("Strategy returned null signal");
+                throw new IllegalStateException(
+                        "Strategy returned null signal"
+                );
             }
 
             if (signal == SignalType.BUY && entryPrice == null) {
 
+                BigDecimal investment = candle.getClose()
+                        .multiply(BigDecimal.valueOf(quantity));
+
+                if (investment.compareTo(availableCapital) > 0) {
+                    throw new IllegalArgumentException(
+                            "Insufficient capital to execute BUY trade"
+                    );
+                }
+
                 entryPrice = candle.getClose();
                 entryTime = candle.getTimestamp();
 
-            } else if (signal == SignalType.SELL && entryPrice != null) {
+            } else if (signal == SignalType.SELL &&
+                    entryPrice != null) {
 
                 Trade trade = createTrade(
-                        symbol, entryTime, candle.getTimestamp(),
-                        entryPrice, candle.getClose(), quantity
+                        symbol,
+                        entryTime,
+                        candle.getTimestamp(),
+                        entryPrice,
+                        candle.getClose(),
+                        quantity
                 );
 
                 result.getTrades().add(trade);
+
+                availableCapital = availableCapital.add(
+                        trade.getProfitLoss()
+                );
 
                 entryPrice = null;
                 entryTime = null;
             }
         }
 
+        // Close any remaining open position
         if (entryPrice != null) {
 
             Candle lastCandle = candles.get(candles.size() - 1);
 
             Trade trade = createTrade(
-                    symbol, entryTime, lastCandle.getTimestamp(),
-                    entryPrice, lastCandle.getClose(), quantity
+                    symbol,
+                    entryTime,
+                    lastCandle.getTimestamp(),
+                    entryPrice,
+                    lastCandle.getClose(),
+                    quantity
             );
 
             result.getTrades().add(trade);
         }
 
-        calculateStatistics(result);
+        calculateStatistics(result, initialCapital);
 
         return result;
+    }
+
+    private void validateInputs(
+            String symbol,
+            List<Candle> candles,
+            TradingStrategy strategy,
+            int quantity,
+            BigDecimal initialCapital) {
+
+        if (symbol == null || symbol.isBlank()) {
+            throw new IllegalArgumentException("Symbol is required");
+        }
+
+        if (candles == null || candles.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Candle data is required"
+            );
+        }
+
+        if (strategy == null) {
+            throw new IllegalArgumentException(
+                    "Strategy is required"
+            );
+        }
+
+        if (quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "Quantity must be positive"
+            );
+        }
+
+        if (initialCapital == null ||
+                initialCapital.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Initial capital must be positive"
+            );
+        }
+    }
+
+    private void validateCandles(List<Candle> candles) {
+
+        java.time.LocalDateTime previousTimestamp = null;
+
+        for (Candle candle : candles) {
+
+            if (candle == null) {
+                throw new IllegalArgumentException(
+                        "Candle data cannot contain null values"
+                );
+            }
+
+            if (candle.getTimestamp() == null) {
+                throw new IllegalArgumentException(
+                        "Candle timestamp is required"
+                );
+            }
+
+            if (candle.getClose() == null ||
+                    candle.getClose().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException(
+                        "Candle closing price must be positive"
+                );
+            }
+
+            if (previousTimestamp != null &&
+                    candle.getTimestamp().isBefore(previousTimestamp)) {
+                throw new IllegalArgumentException(
+                        "Candle timestamps must be chronological"
+                );
+            }
+
+            previousTimestamp = candle.getTimestamp();
+        }
     }
 
     private Trade createTrade(
@@ -116,7 +219,9 @@ public class BacktestingEngine {
         return trade;
     }
 
-    private void calculateStatistics(BacktestResult result) {
+    private void calculateStatistics(
+            BacktestResult result,
+            BigDecimal initialCapital) {
 
         BigDecimal grossProfit = BigDecimal.ZERO;
         BigDecimal grossLoss = BigDecimal.ZERO;
@@ -124,7 +229,6 @@ public class BacktestingEngine {
         int winningTrades = 0;
         int losingTrades = 0;
 
-        BigDecimal initialCapital = new BigDecimal("100000");
         BigDecimal currentCapital = initialCapital;
 
         List<BigDecimal> equityCurve = new ArrayList<>();
@@ -179,3 +283,4 @@ public class BacktestingEngine {
         result.setEquityCurve(equityCurve);
     }
 }
+
